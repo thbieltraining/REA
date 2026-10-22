@@ -99,3 +99,9 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+#Para atualizar o gráfico de commits, execute este script no terminal:
+
+# python scripts/generate_commit_chart.py
+# git add assets/commit-activity.svg
+# git commit -m "Atualiza gráfico de atividade"
+# git push

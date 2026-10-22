@@ -82,7 +82,7 @@ O gráfico abaixo resume os commits dos últimos 30 dias e os autores encontrado
 
 ### Modelo de ganhos offline reconstruído
 
-O código seleciona os coeficientes nesta ordem: trabalho (`0`), negócio (`1`), imóveis (`2`) e ações (`3`). Cada fonte calcula sua parte; o jogo soma os resultados e ajustes de eventos, aplica o teto e arredonda. A opção de anúncio oferece o dobro do valor limitado. A recompensa da poupança é calculada separadamente.
+`GenerateOfflineResult` chama os provedores nesta ordem e aplica o coeficiente correspondente: trabalho (`K[0]`), negócios (`K[1]`), imóveis (`K[2]`) e ações (`K[3]`). Cada fonte calcula sua parte e arredonda para cima; o resultado de trabalho também é limitado a zero como mínimo. Depois, o jogo soma as fontes e ajustes de eventos, aplica o teto e arredonda. A opção de anúncio oferece o dobro do valor limitado. A recompensa da poupança é calculada separadamente.
 
 ```text
 teto efetivo = MaximalOfflineReward + valor atual de AdditionalOfflineCap
@@ -107,7 +107,22 @@ O objeto Addressables `HardUpgradeConfig` contém a entrada `Type: 15`, `Key: Cl
 
 O código de compra envia o custo desse upgrade ao fluxo de gasto de gemas. Os tetos efetivos da tabela são calculados somando o valor-base (`MaximalOfflineReward`) ao valor de `Values` daquele nível.
 
-O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos existem, o método analisado retorna o menor intervalo. Nos tipos e caminhos selecionados, não foi encontrada referência direta à idade no cálculo do teto ou no cálculo de trabalho offline. Isso não descarta efeitos indiretos nem conclui sobre corpos de métodos de negócio, imóveis e ações que não fizeram parte dessa seleção.
+O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos existem, o método analisado retorna o menor intervalo; esse intervalo alimenta os cálculos por fonte descritos abaixo.
+
+### Renda offline por fonte
+
+| Fonte | Renda-base e tempo usados no cálculo offline | Coeficiente | Modificadores identificados |
+|---|---|---:|---|
+| Trabalho | Salário atual × tempo em horas | `K[0]` | O salário pode refletir modificadores de trabalho, premium, relação, hard upgrade e tier. Sem trabalho ativo, o provedor retorna zero. |
+| Negócios | `AutoIncome` × tempo em horas | `K[1]` | Nível, tier, protótipo e modificadores formam a renda-base. Um gerente global ativo e encontrado aplica `OfflineEfficiency`. |
+| Imóveis | `IncomePerMinute` × tempo em horas | `K[2]` | Imóveis comprados, premium, hard upgrade de imóveis e modificador de renda de investimento alteram a taxa-base. |
+| Ações | `IncomePerMinute` × tempo em minutos | `K[3]` | Quantidade de ações, multiplicador de renda, hard upgrade de ações e modificador de renda de investimento alteram a taxa-base. |
+
+**Diferença de unidade a verificar:** o provedor de imóveis multiplica um campo chamado `IncomePerMinute` por horas, enquanto o provedor de ações multiplica `IncomePerMinute` por minutos. O relatório registra as operações encontradas no código, sem presumir qual conversão seria pretendida.
+
+**Verificação cruzada:** o resumo do REA sugeriu que negócios sem gerente ativo poderiam render zero. A descompilação com ILSpy mostrou que o método calcula `AutoIncome × horas` primeiro e retorna esse valor-base se não houver gerente ativo resolvido; `OfflineEfficiency` só multiplica o valor quando o gerente é encontrado.
+
+O REA não encontrou referência direta à idade nos métodos selecionados de geração offline e renda-base. Efeitos indiretos por mudanças em salário, nível, estado ou modificadores permanecem em aberto. As fórmulas e referências foram inspecionadas estaticamente; os valores finais dependem do estado do jogador e das configurações carregadas.
 
 ## 🧰 Ferramentas praticadas
 
@@ -117,13 +132,12 @@ O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos exis
 | **VS Code** | Configuração do cliente MCP, leitura de logs e instruções para um agente especializado |
 | **Node.js/npm e `npx`** | Execução do assistente de configuração do REA |
 | **.NET SDK e ILSpy CLI (`ilspycmd`)** | Listagem de tipos e leitura de código C# reconstruído da DLL |
-| **Python e UnityPy** | Leitura direcionada de um TextAsset em um bundle Unity |
+| **Python e UnityPy** | Leitura direcionada de TextAssets e objetos de configuração em bundles Unity/Addressables |
 | **SHA-256, MVID e cobertura** | Identificação do artefato e controle do escopo da análise |
 
 ## 🧪 Próximos passos
 
 - Investigar se a idade afeta salários ou progresso por caminhos indiretos.
-- Aprofundar como modificadores e melhorias alteram cada fonte de renda.
 - Registrar novas descobertas e evidências nas próximas semanas.
 
 ---
