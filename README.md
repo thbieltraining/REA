@@ -71,6 +71,7 @@ O gráfico abaixo resume os commits dos últimos 30 dias e os autores encontrado
 
 - Como o REA não disponibilizou um leitor de Unity AssetBundle/TextAsset nesta sessão, o **UnityPy** foi configurado em um ambiente Python.
 - O UnityPy reconheceu `data.unity3d` como **Unity 6000.4.11f1** e enumerou 44.891 objetos. A busca foi limitada ao TextAsset `GeneralSettings` (`path_id 599`), sem exportar o bundle inteiro.
+- Para localizar a configuração de hard upgrades, o código revelou o endereço `HardUpgradeConfig`; o UnityPy então leu somente esse objeto no bundle Addressables `configs_assets_all_d047595194e17595fc74a8595ef508db.bundle` (`path_id 6232024465751705134`).
 
 | Parâmetro | Valor observado | Leitura inicial |
 |---|---:|---|
@@ -91,7 +92,20 @@ teto efetivo = MaximalOfflineReward + valor atual de AdditionalOfflineCap
 
 O código de `OfflineService` consulta o slot `15` do conjunto de melhorias. A enumeração `HardUpgradeType`, conferida com `ilspycmd`, associa o valor `15` a `AdditionalOfflineCap`. Assim, a regra do teto fica confirmada: o valor-base do TextAsset é somado ao valor atual dessa melhoria.
 
-`HardUpgradePrototype.GetValue` busca o valor em `Values` pelo índice do nível; níveis negativos retornam zero e, se o nível ultrapassar o tamanho da lista, o código usa o último valor disponível. A rotina de carregar e melhorar converte o nível salvo em índice usando `level - 1`, então o primeiro nível consulta `Values[0]`. **Ainda falta extrair a lista serializada `Values` do asset Unity** para saber quanto cada nível acrescenta. O REA identifica a origem lógica (`HardUpgradeConfig.Upgrades`), mas não lê os valores guardados no AssetBundle.
+`HardUpgradePrototype.GetValue` busca o valor em `Values` pelo índice do nível; níveis negativos retornam zero e, se o nível ultrapassar o tamanho da lista, o código usa o último valor disponível. A rotina de carregar e melhorar converte o nível salvo em índice usando `level - 1`, então o primeiro nível consulta `Values[0]`.
+
+O objeto Addressables `HardUpgradeConfig` contém a entrada `Type: 15`, `Key: Clock`, `Title: upgrade_additional_offline_cap`, `MaxLevel: 5`, com os seguintes valores por nível:
+
+| Nível | Acréscimo ao teto | Teto efetivo com base de 1.000.000 | Custo configurado |
+|---:|---:|---:|---:|
+| 0 | — | 1.000.000 | — |
+| 1 | 1.000.000 | 2.000.000 | 3 gemas |
+| 2 | 10.000.000 | 11.000.000 | 6 gemas |
+| 3 | 100.000.000 | 101.000.000 | 12 gemas |
+| 4 | 1.000.000.000 | 1.001.000.000 | 18 gemas |
+| 5 | 10.000.000.000 | 10.001.000.000 | 24 gemas |
+
+O código de compra envia o custo desse upgrade ao fluxo de gasto de gemas. Os tetos efetivos da tabela são calculados somando o valor-base (`MaximalOfflineReward`) ao valor de `Values` daquele nível.
 
 O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos existem, o método analisado retorna o menor intervalo. Nos tipos e caminhos selecionados, não foi encontrada referência direta à idade no cálculo do teto ou no cálculo de trabalho offline. Isso não descarta efeitos indiretos nem conclui sobre corpos de métodos de negócio, imóveis e ações que não fizeram parte dessa seleção.
 
@@ -108,8 +122,8 @@ O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos exis
 
 ## 🧪 Próximos passos
 
-- Extrair a lista de valores da melhoria `AdditionalOfflineCap`.
 - Investigar se a idade afeta salários ou progresso por caminhos indiretos.
+- Aprofundar como modificadores e melhorias alteram cada fonte de renda.
 - Registrar novas descobertas e evidências nas próximas semanas.
 
 ---
