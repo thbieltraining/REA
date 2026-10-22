@@ -54,6 +54,7 @@ Documentar a integração do REA via MCP no VS Code e o uso de análise estátic
 
 - Uma consulta ampla do REA atingiu um limite de representação de metadados; a análise foi restringida a tipos exatos.
 - O REA identificou uma assembly Unity/Mono gerenciada e permitiu inspecionar tipos, métodos, campos, chamadas e acessos selecionados.
+- Uma seleção posterior de dez tipos ligados ao teto offline e às fontes de renda teve cobertura completa: 74 campos, 131 métodos, 857 arestas de chamada e 1.241 acessos a campos.
 - Para listar e descompilar tipos C#, foi usado `ilspycmd`. A versão mais recente não era compatível com o .NET SDK 6 instalado; foi usada a versão compatível **ILSpy CLI 8.2.0.7535**.
 - A inspeção direcionada encontrou componentes de ganhos offline, renda, trabalho, negócios, imóveis, ações, ciclo de vida e melhorias.
 
@@ -77,9 +78,13 @@ O código seleciona os coeficientes nesta ordem: trabalho (`0`), negócio (`1`),
 teto efetivo = MaximalOfflineReward + valor atual de AdditionalOfflineCap
 ```
 
-`AdditionalOfflineCap` é uma melhoria com níveis, e seu nível é persistido. O valor de cada nível vem de uma lista configurada no protótipo da melhoria. **Pendente:** extrair essa lista para confirmar o crescimento exato do teto.
+`AdditionalOfflineCap` é uma melhoria com níveis, e seu nível é persistido. O REA rastreou o fluxo: `HardUpgradeService` lê `HardUpgradeConfig.Upgrades`, restaura o nível salvo em `PersistentData.HardUpgrade.Upgrades` e recalcula o valor do protótipo; ao subir de nível, incrementa o nível e calcula o valor novamente.
 
-O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos existem, o método analisado retorna o menor intervalo. O cálculo offline não consulta diretamente a idade; possíveis efeitos indiretos da idade sobre salários ou progresso ainda precisam ser investigados.
+O código de `OfflineService` consulta o slot `15` do conjunto de melhorias. A enumeração `HardUpgradeType`, conferida com `ilspycmd`, associa o valor `15` a `AdditionalOfflineCap`. Assim, a regra do teto fica confirmada: o valor-base do TextAsset é somado ao valor atual dessa melhoria.
+
+`HardUpgradePrototype.GetValue` busca o valor em `Values` pelo índice do nível; níveis negativos retornam zero e, se o nível ultrapassar o tamanho da lista, o código usa o último valor disponível. A rotina de carregar e melhorar converte o nível salvo em índice usando `level - 1`, então o primeiro nível consulta `Values[0]`. **Ainda falta extrair a lista serializada `Values` do asset Unity** para saber quanto cada nível acrescenta. O REA identifica a origem lógica (`HardUpgradeConfig.Upgrades`), mas não lê os valores guardados no AssetBundle.
+
+O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos existem, o método analisado retorna o menor intervalo. Nos tipos e caminhos selecionados, não foi encontrada referência direta à idade no cálculo do teto ou no cálculo de trabalho offline. Isso não descarta efeitos indiretos nem conclui sobre corpos de métodos de negócio, imóveis e ações que não fizeram parte dessa seleção.
 
 ## 🧰 Ferramentas praticadas
 
