@@ -1,0 +1,5 @@
+# Ignore image files by default, but keep the README banner versioned.
+*.png
+*.jpeg
+*.gif
+!Designer (1).png

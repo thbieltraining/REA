@@ -6,10 +6,13 @@
 ![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-0984e3?style=for-the-badge)
 ![Análise](https://img.shields.io/badge/análise-estática-00b894?style=for-the-badge)
 
+![Banner REA](./Designer%20(1).png)
+
 ## 🧭 Neste diário
 
 - [Sobre o projeto](#-sobre-o-projeto)
 - [Objetivo e escopo](#-objetivo-e-escopo)
+- [Atividade do repositório](#-atividade-do-repositório)
 - [Semana 1 — REA, MCP e VS Code](#-semana-1--rea-mcp-e-vs-code)
 - [Semana 2 — Unity, DLL e análise direcionada](#-semana-2--unity-dll-e-análise-direcionada)
 - [Ferramentas praticadas](#-ferramentas-praticadas)
@@ -26,6 +29,12 @@
 Documentar a integração do REA via MCP no VS Code e o uso de análise estática para entender sistemas de um jogo Unity autorizado. O estudo serve como referência de engenharia para criar mecânicas originais em um projeto próprio no Roblox Studio.
 
 > **Escopo:** o jogo não foi executado. A DLL, os saves e os dados instalados não foram modificados. As conclusões descrevem parâmetros observados e caminhos de código analisados; não substituem testes de comportamento em runtime.
+
+## 📈 Atividade do repositório
+
+O gráfico abaixo resume os commits dos últimos 30 dias e os autores encontrados no histórico Git local. Para atualizar a imagem depois de novos commits, execute `python scripts/generate_commit_chart.py` e envie a atualização de `assets/commit-activity.svg` junto com o README.
+
+![Gráfico de atividade e commits por autor](./assets/commit-activity.svg)
 
 ## 📅 Semana 1 — REA, MCP e VS Code
 
