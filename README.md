@@ -6,7 +6,7 @@
 ![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-0984e3?style=for-the-badge)
 ![Análise](https://img.shields.io/badge/análise-estática-00b894?style=for-the-badge)
 
-![Banner REA](./Designer%20(1).png)
+![Banner REA](./assets/rea-banner.png)
 
 ## 🧭 Neste diário
 
