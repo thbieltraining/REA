@@ -105,3 +105,5 @@ if __name__ == "__main__":
 # git add assets/commit-activity.svg
 # git commit -m "Atualiza gráfico de atividade"
 # git push
+
+# Só fazer isso se você tiver certeza de que o histórico Git local está atualizado com o remoto, para evitar inconsistências no gráfico.
