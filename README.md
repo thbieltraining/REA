@@ -28,7 +28,7 @@
 
 Documentar a integração do REA via MCP no VS Code e o uso de análise estática para entender sistemas de um jogo Unity autorizado. O estudo serve como referência de engenharia para criar mecânicas originais em um projeto próprio no Roblox Studio.
 
-> **Escopo:** a análise da DLL e dos dados foi estática. O jogo foi aberto apenas para observar a interface e o saldo exibido; nenhum controle foi acionado para alterar o progresso. DLL, save e dados instalados não foram modificados. As conclusões descrevem evidências estáticas e observações pontuais de runtime.
+> **Escopo:** a DLL e os dados Unity foram analisados estaticamente. O jogo também foi aberto para observações e ensaios educativos no save local serializado, sempre com backup anterior. A DLL e os dados instalados não foram modificados. Os ensaios de save não alteram diretamente a memória RAM e não testam sincronização de nuvem/servidor.
 
 ## 📈 Atividade do repositório
 
@@ -170,6 +170,45 @@ Após reabrir o jogo, a interface mostrou `61.2k`, confirmando visualmente que o
 
 ![Saldo x10 carregado pelo jogo, exibido como 61.2k](./assets/idle-guy-saldo-x10-confirmado.png)
 
+### Segundo teste educativo: `Money` em 1 milhão e `Gem` em 10 mil
+
+Este teste altera o **save local serializado**, não a memória RAM do processo. Antes da alteração, o arquivo continha `Money = 61199.366967745125` e `Gem = 0.0`; foram gravados `Money = 1000000.0` e `Gem = 10000.0`. O arquivo original foi preservado como `global_save.txt.pre-money1m-gem10k.20261126-222707.bak`, na pasta do save.
+
+Antes da gravação, o jogo estava fechado. A validação confirmou que o Base64 e os JSONs continuam legíveis, que apenas os números de `Money` e `Gem` mudaram e que `Star` e `Ticket` permaneceram iguais. **Conferência após reabrir: pendente.**
+
+Após reabrir, a interface mostrou `1m` e `10k`. A tela principal carregou e o objetivo de emprego nível 4 permaneceu visível; a tela de retorno offline também abriu e apresentou uma recompensa de trabalho. Não foi possível concluir que todas as mecânicas continuam corretas apenas com essas observações.
+
+![Save local carregado: 1m de dinheiro e 10k de diamantes](./assets/idle-guy-teste-money1m-gem10k.png)
+
+O nome `global_save.txt` não basta para concluir que o save seja global ou sincronizado com servidor. Este experimento verifica a aceitação do save local e alguns sinais visuais de progresso; não testa sincronização em nuvem, validação de compras nem todos os sistemas do jogo.
+
+### Terceiro ensaio educativo: valores altos em `Money` e `Gem`
+
+Com o jogo fechado, os valores encontrados no save antes deste ensaio eram `Money = 17222065.373536136` e `Gem = 3446.0`. Ambos foram definidos como `999999999.0`. O backup anterior à alteração é `global_save.txt.pre-money-gem-999999999.20261126-232707.bak`, na pasta local do save.
+
+A validação confirmou que o Base64 e os JSONs continuam legíveis, que apenas os números de `Money` e `Gem` mudaram e que `Star = 70.0` e `Ticket = 0.0` foram preservados. Depois de reabrir, o usuário relatou que o jogo carregou corretamente e que algumas funções voltaram a funcionar; não foi feita captura de tela neste ensaio.
+
+Uma leitura posterior do save, enquanto o jogo estava aberto, encontrou `Money = 666758198.6335753` e `Gem = 999999766.0`. São valores persistidos em um momento posterior, não uma leitura da memória viva nem prova de sincronização externa. O ensaio não permite concluir se valores semelhantes seriam aceitos por serviços externos ou pela nuvem.
+
+### Idade, nível de trabalho e calendário do jogo
+
+O save e o código usam campos distintos para idade, data do jogo e progresso de trabalho:
+
+| Conceito | Campo ou regra identificada | Última observação no save |
+|---|---|---|
+| Idade do personagem | `PlayerInfo.Age`; `PlayerInfoService.UpdateYear()` incrementa a idade quando o ciclo sinaliza um novo ano. | `24` |
+| Data do jogo | `Cycle.CurrentDate`; `CycleSystem.CycleProcess()` avança a data em um dia por ciclo. | `2030-05-29` |
+| Aniversário | `Cycle.Birthday`; é verificado separadamente do incremento anual da idade. | `2026-10-20` |
+| Meses de ciclo | `Cycle.MonthCount`; cresce quando a data passa para outro mês. | `74` |
+| Maior nível de trabalho aberto | `Work.MaxOpenedLevel`; `WorkService` atualiza esse máximo ao aplicar um trabalho de nível superior. | `26` |
+| Trabalho atual | `Work.Id`, resolvido para um `WorkPropertyPrototype`; `WorkDynamic.Level` vem de `WorkPropertyPrototype.Level`. | ID `4_5_1_3_1_3`; nível exato do protótipo ainda não resolvido. |
+
+**Como o relógio progride:** `GameApi.GetDayDuration()` calcula `Cycle.DayInSeconds / TimeManagement.TimeModifier`. `GameApi.DayDone()` compara o tempo real decorrido desde `_lastCycleTick` com essa duração; quando o dia termina e o ciclo está ativo, `CycleSystem.CycleProcess()` avança a data e emite eventos de dia, mês e ano. Ao detectar ano novo, `GameApi` chama `PlayerInfoService.UpdateYear()`, que soma um à idade.
+
+`TimeManagementService` controla pausa e aceleração: pausa usa multiplicador `0`, velocidade normal usa `1`, e aceleração usa o valor `TimeControlSpeedUpValue` (configuração local observada: `3`). No snapshot lido, `TimeModifier` era `1`. Esse multiplicador é separado de `Cycle.DayInSeconds`.
+
+**Limites da evidência:** a configuração local `GeneralSettings` contém `StartAge = 17`, `MaxAge = 1000` e `TimeControlSpeedUpValue = 3`, mas não contém `Cycle.DayInSeconds`. Assim, a fórmula e a relação entre data/idade estão confirmadas no código; os segundos exatos por dia e o nível do emprego atual ainda dependem de localizar a configuração do ciclo e o protótipo correspondente ao `Work.Id`. `Age = 24` é idade, não nível de carreira; `MaxOpenedLevel = 26` é o maior nível de trabalho aberto, não necessariamente o nível do emprego atual.
+
 ## 🧰 Ferramentas praticadas
 
 | Ferramenta / conceito | Uso no estudo |
@@ -183,7 +222,9 @@ Após reabrir o jogo, a interface mostrou `61.2k`, confirmando visualmente que o
 
 ## 🧪 Próximos passos
 
-- Investigar se a idade afeta salários ou progresso por caminhos indiretos.
+- Resolver o nível do trabalho atual cruzando `Work.Id` com seu `WorkPropertyPrototype`.
+- Localizar o valor configurado de `Cycle.DayInSeconds` para calcular segundos reais por dia do jogo.
+- Verificar se idade ou calendário afetam salário, empregos ou progresso por caminhos indiretos.
 - Registrar novas descobertas e evidências nas próximas semanas.
 
 ---
