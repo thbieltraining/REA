@@ -196,18 +196,96 @@ O save e o código usam campos distintos para idade, data do jogo e progresso de
 
 | Conceito | Campo ou regra identificada | Última observação no save |
 |---|---|---|
-| Idade do personagem | `PlayerInfo.Age`; `PlayerInfoService.UpdateYear()` incrementa a idade quando o ciclo sinaliza um novo ano. | `24` |
-| Data do jogo | `Cycle.CurrentDate`; `CycleSystem.CycleProcess()` avança a data em um dia por ciclo. | `2030-05-29` |
+| Idade do personagem | `PlayerInfo.Age`; `PlayerInfoService.UpdateYear()` incrementa a idade quando o ciclo sinaliza um novo ano. | `26` antes do recuo anual |
+| Data do jogo | `Cycle.CurrentDate`; `CycleSystem.CycleProcess()` avança a data em um dia por ciclo. | `2032-03-26` antes; save editado para `2031-03-26` |
+| Data prevista de morte | `PlayerInfo.AgeDeathTime`; `PlayerInfoService.OnLoad()` carrega o campo e `GetLifeTimeLeft()` calcula o intervalo restante. | `2531-03-26`, alvo de 500 anos-calendário a partir da data atual do save |
 | Aniversário | `Cycle.Birthday`; é verificado separadamente do incremento anual da idade. | `2026-10-20` |
-| Meses de ciclo | `Cycle.MonthCount`; cresce quando a data passa para outro mês. | `74` |
-| Maior nível de trabalho aberto | `Work.MaxOpenedLevel`; `WorkService` atualiza esse máximo ao aplicar um trabalho de nível superior. | `26` |
-| Trabalho atual | `Work.Id`, resolvido para um `WorkPropertyPrototype`; `WorkDynamic.Level` vem de `WorkPropertyPrototype.Level`. | ID `4_5_1_3_1_3`; nível exato do protótipo ainda não resolvido. |
+| Meses de ciclo | `Cycle.MonthCount`; cresce quando a data passa para outro mês. | `97` antes do recuo anual |
+| Maior nível de trabalho aberto | `Work.MaxOpenedLevel`; `WorkService` atualiza esse máximo ao aplicar um trabalho de nível superior. | `37` |
+| Trabalho atual | `Work.Id`, resolvido para um `WorkPropertyPrototype`; `WorkDynamic.Level` vem de `WorkPropertyPrototype.Level`. | ID `7_3`; nível exato do protótipo ainda não resolvido. |
 
 **Como o relógio progride:** `GameApi.GetDayDuration()` calcula `Cycle.DayInSeconds / TimeManagement.TimeModifier`. `GameApi.DayDone()` compara o tempo real decorrido desde `_lastCycleTick` com essa duração; quando o dia termina e o ciclo está ativo, `CycleSystem.CycleProcess()` avança a data e emite eventos de dia, mês e ano. Ao detectar ano novo, `GameApi` chama `PlayerInfoService.UpdateYear()`, que soma um à idade.
 
 `TimeManagementService` controla pausa e aceleração: pausa usa multiplicador `0`, velocidade normal usa `1`, e aceleração usa o valor `TimeControlSpeedUpValue` (configuração local observada: `3`). No snapshot lido, `TimeModifier` era `1`. Esse multiplicador é separado de `Cycle.DayInSeconds`.
 
-**Limites da evidência:** a configuração local `GeneralSettings` contém `StartAge = 17`, `MaxAge = 1000` e `TimeControlSpeedUpValue = 3`, mas não contém `Cycle.DayInSeconds`. Assim, a fórmula e a relação entre data/idade estão confirmadas no código; os segundos exatos por dia e o nível do emprego atual ainda dependem de localizar a configuração do ciclo e o protótipo correspondente ao `Work.Id`. `Age = 24` é idade, não nível de carreira; `MaxOpenedLevel = 26` é o maior nível de trabalho aberto, não necessariamente o nível do emprego atual.
+**Limites da evidência:** a configuração local `GeneralSettings` contém `StartAge = 17`, `MaxAge = 1000` e `TimeControlSpeedUpValue = 3`, mas não contém `Cycle.DayInSeconds`. Assim, a fórmula e a relação entre data/idade estão confirmadas no código; os segundos exatos por dia e o nível do emprego atual ainda dependem de localizar a configuração do ciclo e o protótipo correspondente ao `Work.Id`. No save lido antes do recuo anual, `Age = 26` é idade, não nível de carreira; `MaxOpenedLevel = 37` é o maior nível de trabalho aberto, não necessariamente o nível do emprego atual.
+
+### Efeito de alterar data ou idade isoladamente
+
+Os campos são separados no save, mas as consequências não são completamente independentes:
+
+- **Retroceder `Cycle.CurrentDate`:** muda a data carregada sem atualizar automaticamente `PlayerInfo.Age`, `Cycle.MonthCount`, `Cycle.Birthday` ou `PlayerInfo.AgeDeathTime`. Ao carregar, o sistema redefine os marcadores internos de mês e ano a partir da nova data; ciclos de mês/ano podem disparar novamente ao avançar. Além disso, `PlayerInfoService.GetLifeTimeLeft()` calcula o tempo restante usando `AgeDeathTime - CurrentDate`, então retroceder a data altera o tempo de vida restante derivado.
+- **Mudar apenas `PlayerInfo.Age`:** não muda `Cycle.CurrentDate`. A idade alimenta `GrowOldState` e condições como `AgeMoreThenCondition`; `UpdateYear()` volta a incrementá-la no próximo ano do jogo. `AgeDeathTime` e `LifeTimeLeft` são campos/cálculos separados, então mudar a idade não recalcula automaticamente esses valores.
+- **Mudar `PlayerInfo.AgeDeathTime`:** altera a data absoluta prevista; `GetLifeTimeLeft()` calcula `GetEffectiveAgeDeathTime() - CurrentDate`, e a data efetiva pode incluir meses extras derivados das melhorias do Life Hub. `UpdateMonth()` recalcula o restante e pode antecipar `AgeDeathTime` quando a saúde está abaixo do limite configurado.
+
+Portanto, é tecnicamente possível editar um único campo, mas isso não garante que o comportamento fique isolado. Um teste deve começar com backup integral e conferir idade, data, mês acumulado, condições de idade e tempo de vida restante após carregar. O ensaio de retrocesso abaixo alterou apenas `Cycle.CurrentDate`.
+
+### Ensaio controlado: retrocesso de um dia
+
+O save foi lido com o jogo fechado. A data `Cycle.CurrentDate` foi alterada de `2031-11-01` para `2031-10-31`; o backup integral é `global_save.txt.pre-date-rollback-1day.20261127-003835.bak`. A validação do JSON confirmou que apenas a string da data mudou. `PlayerInfo.Age = 25`, `Cycle.MonthCount = 92`, `Cycle.Birthday` e `PlayerInfo.AgeDeathTime` permaneceram iguais.
+
+Após reabrir, a interface mostrou `31 OCT 2031` e carregou a tela de retorno offline. Isso confirma que a data recuada foi carregada e que o jogo chegou à interface sem falha visível. A recompensa exibida é derivada; ela também depende do intervalo offline entre sessões, então a diferença entre os dois prints não pode ser atribuída somente à data recuada. Nenhuma opção de recompensa foi acionada.
+
+Em uma gravação posterior, com o jogo novamente ativo, `Cycle.CurrentDate` estava em `2031-11-06`, `MonthCount` em `93` e a idade continuava `25`. O contador de meses passou de 92 para 93 ao cruzar para novembro; o ciclo retomou e a idade não mudou porque o calendário ainda não cruzou outro ano. Entre a criação do backup e essa gravação transcorreram cerca de 108 segundos e seis dias do jogo, mas esse intervalo não foi uma medição controlada do tempo ativo; por isso, não confirma nem refuta sozinho a hipótese de um segundo por dia.
+
+| Antes | Depois |
+|---|---|
+| ![Tela antes do recuo: 1 Nov 2031](./assets/idle-guy-tempo-antes-2031-11-01.jpg) | ![Tela depois do recuo: 31 Oct 2031](./assets/idle-guy-tempo-depois-2031-10-31.jpg) |
+
+O ensaio valida a alteração isolada no arquivo e a data exibida após carregar. Não demonstra que todos os sistemas derivados de calendário permaneçam inalterados; os ciclos de mês/ano e cálculos ligados a `CurrentDate` continuam podendo reagir ao novo valor.
+
+### Ensaio controlado: retrocesso de um ano
+
+No save mais recente, lido com o jogo fechado, `Cycle.CurrentDate` estava em `2032-03-26`. Para este ensaio, a data foi recuada exatamente um ano, para `2031-03-26`. O backup integral é `global_save.txt.pre-date-rollback-1year.20261127-004729.bak`. A validação confirmou que só o valor de `Cycle.CurrentDate` mudou; `PlayerInfo.Age = 26`, `Cycle.MonthCount = 97`, `Cycle.Birthday`, `PlayerInfo.AgeDeathTime`, `Work.MaxOpenedLevel = 37` e `Work.Id = 7_3` foram preservados. A alteração foi validada no arquivo, sem reabrir o jogo nem capturar imagens; portanto, o carregamento e as reações em runtime ainda não foram verificados.
+
+### Ensaio controlado: 500 anos de vida restante
+
+Com o jogo fechado, o save indicava `Cycle.CurrentDate = 2031-03-26` e `PlayerInfo.AgeDeathTime = 3009-10-13T21:52:55.7216015-03:00`. A cópia de segurança é `global_save.txt.pre-life-expectancy-500y.20261127-011543.bak`. O teste alterou somente `PlayerInfo.AgeDeathTime`, para `2531-03-26T00:00:00-03:00`, exatamente 500 anos-calendário após `CurrentDate`. `PlayerInfo.Age = 26`, `Cycle.MonthCount = 97` e a data do jogo permaneceram iguais. `Life.PurchasedUpgrades` estava vazio; pelo cálculo estático em `LifeService`, não havia bônus de meses de vida vindo de upgrades comprados.
+
+Para o teste de carregamento, `Idle Guy.exe` foi iniciado diretamente e encerrado normalmente após cerca de 25 segundos; não foram capturadas imagens. `Player.log` confirmou que a inicialização Unity carregou `data.unity3d` e encerrou o sistema de entrada sem falha fatal registrada. Como a execução direta não obteve usuário EOS e `SteamAPI_Init()` falhou, não foi possível confirmar a estimativa exibida na interface. Após o encerramento, o save ainda continha a data prevista de 2531, com idade 26, data do jogo 2031-03-26 e `MonthCount` 97. Portanto, o teste confirma persistência do campo no arquivo e carregamento inicial da aplicação, mas a confirmação visual dentro da sessão iniciada pela Epic continua pendente.
+
+### Progressão de trabalho e ganhos
+
+A inspeção estática do `Assembly-CSharp.dll` confirmou que `WorkDynamic.Level` vem do nível do protótipo associado ao trabalho atual, enquanto `Work.MaxOpenedLevel` registra o maior nível de trabalho desbloqueado. `WorkService.GetNextPrototypes()` procura protótipos do nível atual mais um e filtra os que ainda não satisfazem os gatilhos exigidos. Portanto, o ID atual `7_3` e o máximo aberto `37`, sozinhos, não revelam o nível exato nem qual requisito impede o próximo emprego.
+
+Durante o trabalho ativo, `WorkHub.Update(seconds)` acumula experiência de trabalho usando o tempo decorrido e o modificador `WorkExpBoost`, limitado de 1 a 100; depois chama `WorkService.IncreaseWorkExperience()`. Para o período offline, `WorkHub.ApplyOfflineTime(interval)` calcula experiência como `interval × OfflineWorkExpK`; a configuração local identificada para `OfflineWorkExpK` é `0.2`. A renda offline do trabalho usa o salário atual multiplicado pelas horas offline. O salário, por sua vez, considera modificadores e bônus do trabalho, relacionamentos e melhorias. Esses caminhos foram confirmados estaticamente; não alterei experiência, emprego ou salário neste ensaio.
+
+### Habilidades: força e QI
+
+Antes do ensaio das demais habilidades, `Skills.Skills` continha 12 entradas com ID, status, nível, boost e progresso. `strength` e `iq` já estavam no **nível 50** pelo teste anterior; as outras dez tinham níveis entre 11 e 31. `Progress` indica uma habilidade ativa e `Paused`, uma parada.
+
+`SkillService.OnLoad()` combina cada `Id` salvo com o protótipo da habilidade e restaura nível, valor de progresso, status e boost. `SkillService.OnSave()` persiste esses dados. Enquanto a habilidade está em `Progress`, `SkillHub.Update(dt)` chama a progressão. A experiência usa `dt × boost × modificador de experiência × (1 + melhoria de experiência / 100)`, com boost e modificador limitados a 1–100. O limiar por nível vem de `GeneralSettings.SkillExpTargets`; o código seleciona o índice correspondente ao nível e sinaliza a subida quando o valor acumulado alcança esse alvo.
+
+O método `SkillService.SetLevel(skill, level)` aceita níveis não negativos, zera o progresso acumulado e recalcula o alvo; quando a habilidade já está desbloqueada, preserva o status e o boost. `GetTarget()` limita o índice ao intervalo da lista, então o código não confirma que 50 seja o limite de design do jogo; o alvo configurado ainda precisa ser conferido.
+
+#### Ensaio controlado: todas as 12 habilidades no nível 50
+
+| Habilidade | ID salvo | Antes | Depois |
+|---|---|---:|---:|
+| Força | `strength` | 50 | 50 |
+| QI | `iq` | 50 | 50 |
+| Carisma | `charisma` | 31 | 50 |
+| Atração | `attractiveness` | 30 | 50 |
+| Sorte | `luck` | 30 | 50 |
+| Resistência | `endurance` | 30 | 50 |
+| Resistência ao estresse | `stress` | 30 | 50 |
+| Criatividade | `creation` | 30 | 50 |
+| Ambição | `ambition` | 30 | 50 |
+| Determinação | `determination` | 12 | 50 |
+| Empatia | `empathy` | 11 | 50 |
+| Liderança | `leadership` | 28 | 50 |
+
+Com o jogo fechado, criei o backup `global_save.txt.pre-all-skills-level-50.20261127-014014.bak`. As dez habilidades restantes passaram para nível 50 e tiveram o progresso parcial (`Value`) zerado, acompanhando `SkillService.SetLevel()`. As duas já no nível 50 permaneceram iguais. Status e `BoostLevel = 3` foram preservados, inclusive `Paused` em determinação e empatia. A comparação validou alterações somente em `Level` e `Value` das dez entradas; a contagem continuou em 12.
+
+Depois abri o jogo pela Epic, fechei a tela de retorno sem escolher recompensa e conferi o painel Habilidades. A interface exibiu Força, QI, Carisma, Atração e Sorte no nível 50; após fechar o jogo, o save confirmou as 12 habilidades no nível 50. **Não há teto de 50 confirmado:** `SetLevel()` aceita valores não negativos e `GetTarget()` limita o índice à última posição da tabela de experiência. Na tela, as habilidades visíveis no nível 50 ainda exibiam tempo até o próximo alvo.
+
+| Antes | Depois |
+|---|---|
+| ![Habilidades antes: força e QI em 50; demais níveis visíveis no topo](./assets/idle-guy-skills-before-upper.jpg) | ![Habilidades depois: habilidades visíveis no nível 50](./assets/idle-guy-skills-after-upper.jpg) |
+
+Captura complementar do painel antes da alteração, mostrando habilidades do meio da lista: ![Habilidades antes: sorte, resistência, estresse, criatividade e ambição](./assets/idle-guy-skills-before-lower.jpg)
+
+O modelo `SkillPrototype` contém nome, descrição, chave, custo, estrelas e requisitos, mas não um campo explícito de efeito numérico. Sabemos como as habilidades progridem e como o save registra seus níveis, mas ainda falta rastrear onde os IDs `strength` e `iq` são consumidos para afetar requisitos, atributos ou outras mecânicas. Os valores exatos de `SkillExpTargets` também dependem de extrair a configuração correspondente do catálogo Unity.
 
 ## 🧰 Ferramentas praticadas
 
@@ -222,8 +300,16 @@ O save e o código usam campos distintos para idade, data do jogo e progresso de
 
 ## 🧪 Próximos passos
 
-- Resolver o nível do trabalho atual cruzando `Work.Id` com seu `WorkPropertyPrototype`.
+- **Próxima etapa — substituir o jatinho no fim de Vehicles por um supercarro original:** a configuração `TextAsset` `Transport` tem 45 protótipos. `EnvironmentScreenService.ProcessNodes()` ordena os itens pelo `SortOrder`; o alvo escolhido é `ID 31`, `SortOrder 32`, chave `transport_stat_modifier_14`. Seu asset é um `Sprite` 2D de 892 × 532 pixels no bundle Addressables `transport_assets_transport_stat_modifier_14_73ef91949d34e090f41aaa1fe7ed5399.bundle`. A entrada anterior é um helicóptero (`transport_stat_modifier_13`, ordem 31). Foi criado um conceito original de supercarro verde-petróleo com detalhes âmbar, inspirado em hipercarros suecos sem reproduzir modelo ou marca; ele ainda não foi integrado ao bundle nem testado no jogo.
+
+![Conceito original de supercarro para substituir o jatinho no slot final de Vehicles](./assets/idle-guy-original-supercar-concept.png)
+
+Próximo: adaptar a arte ao sprite Unity, testar a troca somente numa cópia de trabalho, com backup e comparação antes/depois. Não modificar a instalação original nem distribuir assets extraídos do jogo.
+- Resolver o nível do trabalho atual e os requisitos do próximo emprego cruzando `Work.Id` com os protótipos correspondentes.
+- Rastrear consumidores dos IDs `strength` e `iq` para identificar efeitos e requisitos no jogo.
+- Obter `GeneralSettings.SkillExpTargets` para confirmar o teto planejado e o custo de experiência por nível.
 - Localizar o valor configurado de `Cycle.DayInSeconds` para calcular segundos reais por dia do jogo.
+- Validar a estimativa de 500 anos na interface ao abrir o jogo pela Epic e conferir se eventos de saúde ou Life Hub recalculam `AgeDeathTime`.
 - Verificar se idade ou calendário afetam salário, empregos ou progresso por caminhos indiretos.
 - Registrar novas descobertas e evidências nas próximas semanas.
 
