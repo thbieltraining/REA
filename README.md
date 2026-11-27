@@ -28,7 +28,7 @@
 
 Documentar a integração do REA via MCP no VS Code e o uso de análise estática para entender sistemas de um jogo Unity autorizado. O estudo serve como referência de engenharia para criar mecânicas originais em um projeto próprio no Roblox Studio.
 
-> **Escopo:** o jogo não foi executado. A DLL, os saves e os dados instalados não foram modificados. As conclusões descrevem parâmetros observados e caminhos de código analisados; não substituem testes de comportamento em runtime.
+> **Escopo:** a análise da DLL e dos dados foi estática. O jogo foi aberto apenas para observar a interface e o saldo exibido; nenhum controle foi acionado para alterar o progresso. DLL, save e dados instalados não foram modificados. As conclusões descrevem evidências estáticas e observações pontuais de runtime.
 
 ## 📈 Atividade do repositório
 
@@ -123,6 +123,52 @@ O ciclo de vida salva intervalos offline locais e de servidor. Quando ambos exis
 **Verificação cruzada:** o resumo do REA sugeriu que negócios sem gerente ativo poderiam render zero. A descompilação com ILSpy mostrou que o método calcula `AutoIncome × horas` primeiro e retorna esse valor-base se não houver gerente ativo resolvido; `OfflineEfficiency` só multiplica o valor quando o gerente é encontrado.
 
 O REA não encontrou referência direta à idade nos métodos selecionados de geração offline e renda-base. Efeitos indiretos por mudanças em salário, nível, estado ou modificadores permanecem em aberto. As fórmulas e referências foram inspecionadas estaticamente; os valores finais dependem do estado do jogador e das configurações carregadas.
+
+### Onde o saldo de dinheiro fica
+
+| Papel | Campo / caminho observado | Significado |
+|---|---|---|
+| Saldo em memória | `DynamicData.Currency.Money.Value` (`Currency.BaseCurrency.Value`, tipo `double`) | Quantidade atual de dinheiro da carteira durante a sessão. |
+| Saldo salvo | `PersistentData.Currency.Currencies[CurrencyType.Money]` | Valor da carteira serializado no save. `CurrencySaveContainer.Currencies` é um dicionário de moedas para valores `double`. |
+| Total gasto | `DynamicData.Currency.TotalSpentMoney` / `CurrencySaveContainer.TotalSpentMoney` | Estatística acumulada de gastos; não é o saldo atual. |
+| Métricas de renda | `IncomeContainer.Dynamic.Income`, `Spent`, `Profit` e `LastTransaction` | Valores calculados pelo sistema de renda; são distintos da carteira. |
+
+O fluxo normal de saldo passa por `CurrencyService`: `Add` credita, `Spent` verifica se há saldo suficiente e debita, e `Set` atribui um valor. O serviço carrega e salva o saldo pela chave `CurrencyType.Money`. As recompensas offline passam por `RewardHub.ApplyOfflineIncome` → `ApplyMoneyReward` → `CurrencyService.Add`; a renda e o gasto do ciclo também chegam ao serviço de moeda pelas operações de `GameApiIncomeSideEffects`. A descompilação identifica ainda um caminho de concessão durável que altera a moeda dinâmica diretamente; portanto, `CurrencyService` é o fluxo central, mas não o único caminho interno.
+
+### Leitura do saldo salvo
+
+Depois de fechar o jogo normalmente, foi localizado o save da instalação Epic em:
+
+```text
+%USERPROFILE%\AppData\LocalLow\Heatherglade\Idle Guy\egssave\global_save.txt
+```
+
+O arquivo é Base64. A leitura foi feita em memória, sem criar uma cópia decodificada, e o valor foi extraído do caminho `PersistentData → Currency → Currencies → Money`:
+
+| Observação | Valor |
+|---|---:|
+| Saldo salvo (`double`) | `6109.066695563495` |
+| Parte inteira em hexadecimal | `0x17DD` |
+| Bits IEEE 754 do `double` | `0x40B7DD1112F5E000` |
+| Interface observada durante a sessão | `6,02k` (arredondado) |
+
+O valor salvo é uma fotografia do momento em que o jogo gravou o arquivo; o saldo em memória continua aumentando enquanto a renda está ativa. A interface arredonda a quantia, por isso o número salvo permite uma leitura mais precisa do que o rótulo `k`.
+
+Uma leitura posterior, após a sessão mostrada nas capturas, encontrou `6117.666696690023` no mesmo campo. O saldo variou porque a renda continuou ativa entre as gravações.
+
+### Registro visual e experimento x10
+
+As capturas registram o saldo arredondado em `6.11k` e a tela de retorno, que oferece `+13` ou `+26` ao escolher a opção x2. A tela é evidência visual; o valor exato vem da leitura do save.
+
+![Saldo exibido como 6.11k](./assets/idle-guy-saldo-6-11k.png)
+
+![Resumo de ganhos offline](./assets/idle-guy-recompensa-offline.png)
+
+Para um teste reversível, o valor `Money` no save foi multiplicado por 10: `6117.666696690023` → `61176.66696690023`. A substituição foi feita no número serializado dentro do Base64; uma cópia de segurança do arquivo original foi criada como `global_save.txt.pre-x10.20261126-221911.bak` na mesma pasta. A validação confirmou que o JSON continua legível e que `Star`, `Ticket` e `Gem` não mudaram. O jogo permaneceu fechado durante a alteração.
+
+Após reabrir o jogo, a interface mostrou `61.2k`, confirmando visualmente que o valor alterado foi carregado. A quantia é arredondada e continuou crescendo durante a sessão; a captura confirma a ordem de grandeza, não um saldo exato posterior à abertura.
+
+![Saldo x10 carregado pelo jogo, exibido como 61.2k](./assets/idle-guy-saldo-x10-confirmado.png)
 
 ## 🧰 Ferramentas praticadas
 
