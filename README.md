@@ -298,13 +298,25 @@ O modelo `SkillPrototype` contém nome, descrição, chave, custo, estrelas e re
 | **Python e UnityPy** | Leitura direcionada de TextAssets e objetos de configuração em bundles Unity/Addressables |
 | **SHA-256, MVID e cobertura** | Identificação do artefato e controle do escopo da análise |
 
-## 🧪 Próximos passos
+## 🧪 Experimentos e próximos passos
 
-- **Próxima etapa — substituir o jatinho no fim de Vehicles por um supercarro original:** a configuração `TextAsset` `Transport` tem 45 protótipos. `EnvironmentScreenService.ProcessNodes()` ordena os itens pelo `SortOrder`; o alvo escolhido é `ID 31`, `SortOrder 32`, chave `transport_stat_modifier_14`. Seu asset é um `Sprite` 2D de 892 × 532 pixels no bundle Addressables `transport_assets_transport_stat_modifier_14_73ef91949d34e090f41aaa1fe7ed5399.bundle`. A entrada anterior é um helicóptero (`transport_stat_modifier_13`, ordem 31). Foi criado um conceito original de supercarro verde-petróleo com detalhes âmbar, inspirado em hipercarros suecos sem reproduzir modelo ou marca; ele ainda não foi integrado ao bundle nem testado no jogo.
+- **Experimento concluído — substituir o último transporte por um supercarro original:** a configuração `TextAsset` `Transport` tem 45 protótipos. `EnvironmentScreenService.ProcessNodes()` ordena os itens pelo `SortOrder`; o alvo escolhido é `ID 31`, `SortOrder 32`, chave `transport_stat_modifier_14`. O ícone do menu é um `Sprite` 2D no bundle Addressables `transport_assets_transport_stat_modifier_14_73ef91949d34e090f41aaa1fe7ed5399.bundle`; a entrada anterior é um helicóptero (`transport_stat_modifier_13`, ordem 31). O carro original verde-petróleo e âmbar foi criado sem reproduzir um modelo ou marca específica.
 
-![Conceito original de supercarro para substituir o jatinho no slot final de Vehicles](./assets/idle-guy-original-supercar-concept.png)
+![Conceito original de supercarro em três quartos](./assets/idle-guy-original-supercar-concept.png)
 
-Próximo: adaptar a arte ao sprite Unity, testar a troca somente numa cópia de trabalho, com backup e comparação antes/depois. Não modificar a instalação original nem distribuir assets extraídos do jogo.
+![Versão lateral panorâmica do supercarro para a cena principal](./assets/idle-guy-original-supercar-sideview.png)
+
+Na primeira alteração, o ícone do menu ficou branco: além do tamanho da textura, o `Player.log` revelou um CRC mismatch e o Addressables recusou o bundle. Corrigimos o tamanho/compressão DXT5 e o CRC no catálogo local; a captura enviada depois confirmou o supercarro no card do Jato Executivo.
+
+A imagem grande da cena usava outra variante. O código de `MainScreenService.SwitchTransport()` chama `SetMainTransportSprite()`, que prioriza a chave `transport_stat_modifier_14.steam` quando ela existe. Essa variante estava no bundle `packedassets2_assets_all_e798bae01f43203b56b85e5dafcead57.bundle` e continha o jatinho visto na cena. Aplicamos a arte lateral do supercarro nessa Sprite, usando uma malha de carro já existente no jogo, preservando a dimensão da textura (1728 × 836), o DXT5 e a chave Addressables. O bundle atualizado tem SHA-256 `2a9e5453c8906ba983ade829081dd8f68639e9b2ed5d6a320a58f86c0f9e67a0`; o CRC da entrada no catálogo da cópia de teste foi atualizado de `c6224689` para `a10bf93c`. Os bundles e catálogo anteriores têm backups fora do repositório. A instalação da Epic e o save não foram alterados por esta etapa.
+
+**Validação visual confirmada em 27/11/2026:** após reabrir a cópia de teste, o supercarro apareceu no card do Jato Executivo e no lugar do jatinho na cena principal. Os prints abaixo registram os dois resultados. O teste alterou somente bundles e o catálogo de Addressables na cópia isolada. Ainda falta comparar o save antes/depois da sessão para registrar a integridade do progresso. Não distribuir bundles ou assets extraídos do jogo.
+
+![Supercarro no card do Jato Executivo, na aba Transporte](./assets/idle-guy-supercar-menu.png)
+
+![Supercarro substituindo o jatinho na cena principal](./assets/idle-guy-supercar-scene.png)
+
+- **Próximo experimento — jogo instalado pelo Google Play Games:** o usuário informou que tem outro jogo em mente. O título e o alvo específico ainda serão identificados antes de iniciar a análise, pois a plataforma e o formato do pacote podem mudar o caminho de inspeção.
 - Resolver o nível do trabalho atual e os requisitos do próximo emprego cruzando `Work.Id` com os protótipos correspondentes.
 - Rastrear consumidores dos IDs `strength` e `iq` para identificar efeitos e requisitos no jogo.
 - Obter `GeneralSettings.SkillExpTargets` para confirmar o teto planejado e o custo de experiência por nível.
